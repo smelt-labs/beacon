@@ -1,0 +1,21 @@
+# Rust
+/target
+Cargo.lock
+
+# Database & Data
+*.db
+*.db-shm
+*.db-wal
+/data/
+
+# Node / Frontend
+/frontend/node_modules
+/frontend/dist
+/frontend/.vite
+
+# Environment & IDE
+.env
+.env.local
+.DS_Store
+.vscode/
+.idea/

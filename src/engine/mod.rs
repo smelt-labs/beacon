@@ -186,6 +186,42 @@ impl MonitorScheduler {
             )
             .await;
 
+            // Inspect TLS certificate for HTTPS monitors
+            if effective_status == MonitorStatus::Up {
+                if let Some(url) = monitor.url.as_deref() {
+                    if url.starts_with("https://") {
+                        let db_clone = self.db.clone();
+                        let mid = monitor.id;
+                        let url_owned = url.to_string();
+                        tokio::spawn(async move {
+                            if let Ok(info) = crate::monitors::tls::inspect_tls_cert(&url_owned).await {
+                                let _ = sqlx::query(
+                                    "INSERT INTO monitor_tls_info (monitor_id, valid, subject, issuer, valid_from, valid_to, days_remaining, updated_at)
+                                     VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
+                                     ON CONFLICT(monitor_id) DO UPDATE SET
+                                        valid = excluded.valid,
+                                        subject = excluded.subject,
+                                        issuer = excluded.issuer,
+                                        valid_from = excluded.valid_from,
+                                        valid_to = excluded.valid_to,
+                                        days_remaining = excluded.days_remaining,
+                                        updated_at = datetime('now')",
+                                )
+                                .bind(mid)
+                                .bind(if info.valid { 1 } else { 0 })
+                                .bind(&info.subject)
+                                .bind(&info.issuer)
+                                .bind(&info.valid_from)
+                                .bind(&info.valid_to)
+                                .bind(info.days_remaining)
+                                .execute(&db_clone)
+                                .await;
+                            }
+                        });
+                    }
+                }
+            }
+
             if important && (effective_status == MonitorStatus::Down || (effective_status == MonitorStatus::Up && last_hb_was_down(last_important_status, important))) {
                 notify_monitor(&self.db, &monitor, effective_status, &res.msg, res.ping_ms).await;
             }

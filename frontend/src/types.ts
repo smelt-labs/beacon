@@ -17,6 +17,25 @@ export interface MonitorTagView {
   value?: string | null;
 }
 
+export interface TlsInfoView {
+  valid: number;
+  subject?: string | null;
+  issuer?: string | null;
+  valid_from?: string | null;
+  valid_to?: string | null;
+  days_remaining?: number | null;
+  updated_at: string;
+}
+
+export interface ApiKeyItem {
+  id: number;
+  name: string;
+  key_prefix: string;
+  active: number;
+  expires_at?: string | null;
+  created_at: string;
+}
+
 export interface MonitorView {
   id: number;
   user_id: number;
@@ -47,6 +66,7 @@ export interface MonitorView {
   dns_resolve_server?: string | null;
   packet_size?: number | null;
   push_token?: string | null;
+  extra_config?: string;
   created_at: string;
   updated_at: string;
   heartbeats: Heartbeat[];
@@ -55,6 +75,7 @@ export interface MonitorView {
   avg_ping: number | null;
   tags: MonitorTagView[];
   notification_ids: number[];
+  tls_info?: TlsInfoView | null;
 }
 
 export interface NotificationItem {

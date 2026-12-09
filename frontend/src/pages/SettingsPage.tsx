@@ -1,12 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Database, Globe, KeyRound, Plus } from 'lucide-react';
+import { ArrowLeft, Database, Globe, Key, KeyRound, Plus, Trash2 } from 'lucide-react';
 import { apiFetch } from '../api';
-import { MonitorView, StatusPageConfig } from '../types';
+import { ApiKeyItem, MonitorView, StatusPageConfig } from '../types';
 
 export const SettingsPage: React.FC = () => {
   const [monitors, setMonitors] = useState<MonitorView[]>([]);
   const [pages, setPages] = useState<StatusPageConfig[]>([]);
+  const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([]);
+  const [apiKeyName, setApiKeyName] = useState('');
+  const [createdKey, setCreatedKey] = useState('');
   const [newSlug, setNewSlug] = useState('');
   const [newTitle, setNewTitle] = useState('');
   const [selectedSlug, setSelectedSlug] = useState('default');
@@ -21,12 +24,14 @@ export const SettingsPage: React.FC = () => {
 
   const load = async () => {
     try {
-      const [mRes, pRes] = await Promise.all([
+      const [mRes, pRes, kRes] = await Promise.all([
         apiFetch<{ monitors: MonitorView[] }>('/api/monitors'),
         apiFetch<{ statusPages: StatusPageConfig[] }>('/api/status-pages'),
+        apiFetch<{ apiKeys: ApiKeyItem[] }>('/api/api-keys'),
       ]);
       setMonitors(mRes.monitors);
       setPages(pRes.statusPages);
+      setApiKeys(kRes.apiKeys);
     } catch (e: any) {
       setErr(e.message);
     }
@@ -314,6 +319,74 @@ export const SettingsPage: React.FC = () => {
               Update Password
             </button>
           </form>
+        </section>
+
+        {/* API Keys */}
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 space-y-4">
+          <div className="flex items-center gap-2 text-base font-semibold text-white">
+            <Key className="h-5 w-5 text-emerald-400" />
+            API Keys
+          </div>
+          {createdKey && (
+            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs text-emerald-300 space-y-1">
+              <div className="font-semibold">Copy your new API key now (shown only once):</div>
+              <code className="block break-all bg-slate-950 p-2 rounded text-emerald-200">{createdKey}</code>
+            </div>
+          )}
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setErr('');
+              setCreatedKey('');
+              try {
+                const res = await apiFetch<{ key: string }>('/api/api-keys', {
+                  method: 'POST',
+                  body: JSON.stringify({ name: apiKeyName }),
+                });
+                setCreatedKey(res.key);
+                setApiKeyName('');
+                load();
+              } catch (e: any) {
+                setErr(e.message);
+              }
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              required
+              value={apiKeyName}
+              onChange={(e) => setApiKeyName(e.target.value)}
+              placeholder="Key name (e.g. CI/CD)"
+              className="flex-1 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+            />
+            <button
+              type="submit"
+              className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+            >
+              Generate Key
+            </button>
+          </form>
+          <div className="divide-y divide-slate-800">
+            {apiKeys.map((k) => (
+              <div key={k.id} className="py-2.5 flex items-center justify-between text-xs">
+                <div>
+                  <span className="font-medium text-white">{k.name}</span>
+                  <span className="ml-2 text-slate-400">{k.key_prefix}•••</span>
+                </div>
+                <button
+                  onClick={async () => {
+                    await apiFetch(`/api/api-keys/${k.id}`, { method: 'DELETE' });
+                    load();
+                  }}
+                  className="text-rose-400 hover:text-rose-300 p-1"
+                  title="Revoke key"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
         </section>
 
         {/* Database */}

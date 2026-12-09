@@ -9,6 +9,17 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+#[derive(Serialize, sqlx::FromRow)]
+pub struct TlsInfoView {
+    pub valid: i64,
+    pub subject: Option<String>,
+    pub issuer: Option<String>,
+    pub valid_from: Option<String>,
+    pub valid_to: Option<String>,
+    pub days_remaining: Option<i64>,
+    pub updated_at: String,
+}
+
 #[derive(Serialize)]
 pub struct MonitorView {
     #[serde(flatten)]
@@ -19,6 +30,7 @@ pub struct MonitorView {
     pub avg_ping: Option<f64>,
     pub tags: Vec<MonitorTagView>,
     pub notification_ids: Vec<i64>,
+    pub tls_info: Option<TlsInfoView>,
 }
 
 #[derive(Deserialize)]
@@ -56,6 +68,7 @@ pub struct MonitorInput {
     pub dns_resolve_type: Option<String>,
     pub dns_resolve_server: Option<String>,
     pub packet_size: Option<i64>,
+    pub extra_config: Option<serde_json::Value>,
 
     pub notification_ids: Option<Vec<i64>>,
     pub tag_ids: Option<Vec<i64>>,
@@ -132,15 +145,20 @@ pub async fn create_monitor(
     let ignore_tls = if input.ignore_tls.unwrap_or(false) { 1 } else { 0 };
     let invert_keyword = if input.invert_keyword.unwrap_or(false) { 1 } else { 0 };
 
+    let extra_json = input
+        .extra_config
+        .map(|v| serde_json::to_string(&v).unwrap_or_else(|_| "{}".to_string()))
+        .unwrap_or_else(|| "{}".to_string());
+
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO monitors (
             user_id, name, description, type, active, interval_secs, retry_interval_secs,
             resend_interval, max_retries, timeout_secs, upside_down, parent_id,
             url, method, headers, body, accepted_status_codes, max_redirects, ignore_tls,
             keyword, invert_keyword, json_path, expected_value, auth_method, basic_auth_user, basic_auth_pass,
-            hostname, port, dns_resolve_type, dns_resolve_server, packet_size, push_token
+            hostname, port, dns_resolve_type, dns_resolve_server, packet_size, push_token, extra_config
         ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
         ) RETURNING id",
     )
     .bind(auth.id)
@@ -175,6 +193,7 @@ pub async fn create_monitor(
     .bind(input.dns_resolve_server.or_else(|| Some("1.1.1.1".to_string())))
     .bind(input.packet_size.or(Some(56)))
     .bind(&push_token)
+    .bind(&extra_json)
     .fetch_one(&state.db)
     .await?;
 
@@ -240,6 +259,11 @@ pub async fn update_monitor(
     let ignore_tls = input.ignore_tls.map(|b| if b { 1 } else { 0 }).unwrap_or(existing.ignore_tls);
     let invert_keyword = input.invert_keyword.map(|b| if b { 1 } else { 0 }).unwrap_or(existing.invert_keyword);
 
+    let extra_json = input
+        .extra_config
+        .map(|v| serde_json::to_string(&v).unwrap_or_else(|_| "{}".to_string()))
+        .unwrap_or(existing.extra_config);
+
     sqlx::query(
         "UPDATE monitors SET
             name = ?, description = ?, type = ?, active = ?,
@@ -249,7 +273,7 @@ pub async fn update_monitor(
             max_redirects = ?, ignore_tls = ?, keyword = ?, invert_keyword = ?,
             json_path = ?, expected_value = ?, auth_method = ?, basic_auth_user = ?, basic_auth_pass = ?,
             hostname = ?, port = ?, dns_resolve_type = ?, dns_resolve_server = ?, packet_size = ?,
-            updated_at = datetime('now')
+            extra_config = ?, updated_at = datetime('now')
          WHERE id = ? AND user_id = ?",
     )
     .bind(input.name.trim())
@@ -282,6 +306,7 @@ pub async fn update_monitor(
     .bind(input.dns_resolve_type.or(existing.dns_resolve_type))
     .bind(input.dns_resolve_server.or(existing.dns_resolve_server))
     .bind(input.packet_size.or(existing.packet_size))
+    .bind(&extra_json)
     .bind(id)
     .bind(auth.id)
     .execute(&state.db)
@@ -462,6 +487,15 @@ pub async fn build_monitor_view(state: &AppState, monitor: Monitor) -> AppResult
     .await
     .unwrap_or_default();
 
+    let tls_info: Option<TlsInfoView> = sqlx::query_as(
+        "SELECT valid, subject, issuer, valid_from, valid_to, days_remaining, updated_at
+         FROM monitor_tls_info WHERE monitor_id = ?",
+    )
+    .bind(monitor.id)
+    .fetch_optional(&state.db)
+    .await
+    .unwrap_or(None);
+
     Ok(MonitorView {
         monitor,
         heartbeats,
@@ -470,6 +504,7 @@ pub async fn build_monitor_view(state: &AppState, monitor: Monitor) -> AppResult
         avg_ping,
         tags,
         notification_ids,
+        tls_info,
     })
 }
 

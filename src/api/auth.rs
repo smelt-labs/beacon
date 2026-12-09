@@ -31,6 +31,38 @@ impl FromRequestParts<AppState> for AuthUser {
     type Rejection = AppError;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Self::Rejection> {
+        let raw_api_key = parts
+            .headers
+            .get("x-api-key")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.to_string())
+            .or_else(|| {
+                parts
+                    .headers
+                    .get(AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|s| s.strip_prefix("Bearer "))
+                    .filter(|t| t.starts_with("bk_"))
+                    .map(|s| s.to_string())
+            });
+
+        if let Some(api_key) = raw_api_key {
+            let key_hash = crate::api::api_keys::hash_api_key(&api_key);
+            let row: Option<(i64, String)> = sqlx::query_as(
+                "SELECT u.id, u.username FROM api_keys ak
+                 JOIN users u ON ak.user_id = u.id
+                 WHERE ak.key_hash = ? AND ak.active = 1 AND u.active = 1
+                   AND (ak.expires_at IS NULL OR ak.expires_at > datetime('now'))",
+            )
+            .bind(&key_hash)
+            .fetch_optional(&state.db)
+            .await?;
+
+            let (id, username) =
+                row.ok_or_else(|| AppError::Unauthorized("Invalid or expired API key".to_string()))?;
+            return Ok(AuthUser { id, username });
+        }
+
         let auth_header = parts
             .headers
             .get(AUTHORIZATION)

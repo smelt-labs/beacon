@@ -30,3 +30,8 @@ dashmap = "6"
 futures-util = "0.3"
 url = "2"
 dotenvy = "0.15"
+sha2 = "0.10"
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+tokio-rustls = "0.26"
+webpki-roots = "0.26"
+x509-parser = "0.17"

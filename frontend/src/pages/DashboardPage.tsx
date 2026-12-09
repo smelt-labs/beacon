@@ -379,6 +379,48 @@ export const DashboardPage: React.FC<Props> = ({ onLogout }) => {
                 </div>
               </div>
 
+              {/* TLS & Badges */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {selected.tls_info && (
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-300">TLS Certificate</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          selected.tls_info.valid
+                            ? 'bg-emerald-500/20 text-emerald-400'
+                            : 'bg-rose-500/20 text-rose-400'
+                        }`}
+                      >
+                        {selected.tls_info.days_remaining !== null && selected.tls_info.days_remaining !== undefined
+                          ? `${selected.tls_info.days_remaining} days left`
+                          : selected.tls_info.valid
+                          ? 'Valid'
+                          : 'Invalid'}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-400 truncate">
+                      Issuer: {selected.tls_info.issuer || 'Unknown'}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      Expires: {selected.tls_info.valid_to || 'N/A'}
+                    </div>
+                  </div>
+                )}
+
+                <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-2">
+                  <div className="text-xs font-semibold text-slate-300">Status Badges (SVG)</div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <img src={`/api/badge/${selected.id}/status`} alt="Status Badge" className="h-5" />
+                    <img src={`/api/badge/${selected.id}/uptime`} alt="Uptime Badge" className="h-5" />
+                    <img src={`/api/badge/${selected.id}/ping`} alt="Ping Badge" className="h-5" />
+                  </div>
+                  <div className="text-[11px] text-slate-500 truncate">
+                    <code>/api/badge/{selected.id}/status</code>
+                  </div>
+                </div>
+              </div>
+
               {/* Heartbeat Log Table */}
               <div className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-slate-800 text-sm font-semibold text-white">

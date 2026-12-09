@@ -42,6 +42,7 @@ pub struct Monitor {
     pub name: String,
     pub description: Option<String>,
     #[serde(rename = "type")]
+    #[sqlx(rename = "type")]
     pub monitor_type: String,
     pub active: i64,
     pub interval_secs: i64,
@@ -102,6 +103,7 @@ pub struct Notification {
     pub user_id: i64,
     pub name: String,
     #[serde(rename = "type")]
+    #[sqlx(rename = "type")]
     pub notification_type: String,
     pub config: String,
     pub is_default: i64,

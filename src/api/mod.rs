@@ -1,4 +1,6 @@
+pub mod api_keys;
 pub mod auth;
+pub mod badges;
 pub mod maintenance;
 pub mod metrics;
 pub mod monitors;
@@ -72,8 +74,16 @@ pub fn router() -> Router<AppState> {
             get(settings::get_settings).put(settings::update_settings),
         )
         .route("/api/database/shrink", post(settings::shrink_database))
-        // Push, Metrics & WebSocket
+        // Push, Badges, Metrics & WebSocket
         .route("/api/push/{token}", get(push::push_heartbeat).post(push::push_heartbeat))
+        .route("/api/badge/{id}/status", get(badges::badge_status))
+        .route("/api/badge/{id}/uptime", get(badges::badge_uptime))
+        .route("/api/badge/{id}/ping", get(badges::badge_ping))
+        .route(
+            "/api/api-keys",
+            get(api_keys::list_api_keys).post(api_keys::create_api_key),
+        )
+        .route("/api/api-keys/{id}", delete(api_keys::delete_api_key))
         .route("/metrics", get(metrics::prometheus_metrics))
         .route("/ws", get(ws::ws_handler))
 }

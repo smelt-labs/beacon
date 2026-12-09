@@ -1,7 +1,12 @@
 pub mod dns;
+pub mod docker;
 pub mod http;
 pub mod ping;
+pub mod redis;
+pub mod smtp;
 pub mod tcp;
+pub mod tls;
+pub mod websocket;
 
 use crate::db::models::{Monitor, MonitorStatus};
 use async_trait::async_trait;
@@ -24,6 +29,10 @@ pub async fn execute_monitor(monitor: &Monitor) -> CheckResult {
         "port" | "tcp" => tcp::TcpMonitor.check(monitor).await,
         "ping" => ping::PingMonitor.check(monitor).await,
         "dns" => dns::DnsMonitor.check(monitor).await,
+        "websocket" | "websocket-upgrade" => websocket::WebSocketMonitor.check(monitor).await,
+        "redis" => redis::RedisMonitor.check(monitor).await,
+        "smtp" => smtp::SmtpMonitor.check(monitor).await,
+        "docker" => docker::DockerMonitor.check(monitor).await,
         "push" => {
             // Passive monitor; scheduler checks staleness separately
             CheckResult {

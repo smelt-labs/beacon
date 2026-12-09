@@ -14,9 +14,13 @@ const MONITOR_TYPES = [
   { value: 'http', label: 'HTTP(s)' },
   { value: 'keyword', label: 'HTTP(s) - Keyword' },
   { value: 'json-query', label: 'HTTP(s) - JSON Query' },
+  { value: 'websocket', label: 'WebSocket (ws/wss)' },
   { value: 'port', label: 'TCP Port' },
   { value: 'ping', label: 'Ping' },
   { value: 'dns', label: 'DNS' },
+  { value: 'redis', label: 'Redis' },
+  { value: 'smtp', label: 'SMTP' },
+  { value: 'docker', label: 'Docker Container' },
   { value: 'push', label: 'Push' },
 ];
 
@@ -27,6 +31,14 @@ export const MonitorFormModal: React.FC<Props> = ({
   onSaved,
 }) => {
   const isEdit = Boolean(monitor);
+  const parsedExtra = (() => {
+    try {
+      return monitor?.extra_config ? JSON.parse(monitor.extra_config) : {};
+    } catch {
+      return {};
+    }
+  })();
+
   const [name, setName] = useState(monitor?.name ?? '');
   const [type, setType] = useState(monitor?.type ?? 'http');
   const [url, setUrl] = useState(monitor?.url ?? 'https://');
@@ -39,6 +51,9 @@ export const MonitorFormModal: React.FC<Props> = ({
   const [invertKeyword, setInvertKeyword] = useState(Boolean(monitor?.invert_keyword));
   const [jsonPath, setJsonPath] = useState(monitor?.json_path ?? '');
   const [expectedValue, setExpectedValue] = useState(monitor?.expected_value ?? '');
+  const [dockerContainer, setDockerContainer] = useState(parsedExtra.docker_container ?? '');
+  const [dockerSocket, setDockerSocket] = useState(parsedExtra.docker_socket ?? '/var/run/docker.sock');
+  const [redisPassword, setRedisPassword] = useState(parsedExtra.redis_password ?? '');
   const [intervalSecs, setIntervalSecs] = useState(monitor?.interval_secs?.toString() ?? '60');
   const [maxRetries, setMaxRetries] = useState(monitor?.max_retries?.toString() ?? '0');
   const [timeoutSecs, setTimeoutSecs] = useState(monitor?.timeout_secs?.toString() ?? '48');
@@ -59,13 +74,24 @@ export const MonitorFormModal: React.FC<Props> = ({
     setError('');
     setSaving(true);
     try {
+      const extra_config: Record<string, any> = {};
+      if (type === 'docker') {
+        extra_config.docker_container = dockerContainer;
+        extra_config.docker_socket = dockerSocket;
+      }
+      if (type === 'redis' && redisPassword) {
+        extra_config.redis_password = redisPassword;
+      }
+
       const payload = {
         name,
         type,
-        url: ['http', 'keyword', 'json-query'].includes(type) ? url : null,
+        url: ['http', 'keyword', 'json-query', 'websocket'].includes(type) ? url : null,
         method,
-        hostname: ['port', 'tcp', 'ping', 'dns'].includes(type) ? hostname : null,
-        port: type === 'port' ? parseInt(port, 10) || 80 : null,
+        hostname: ['port', 'tcp', 'ping', 'dns', 'redis', 'smtp'].includes(type) ? hostname : null,
+        port: ['port', 'redis', 'smtp'].includes(type)
+          ? parseInt(port, 10) || (type === 'redis' ? 6379 : type === 'smtp' ? 25 : 80)
+          : null,
         dns_resolve_type: type === 'dns' ? dnsType : null,
         dns_resolve_server: type === 'dns' ? dnsServer : null,
         keyword: type === 'keyword' ? keyword : null,
@@ -77,6 +103,7 @@ export const MonitorFormModal: React.FC<Props> = ({
         timeout_secs: parseInt(timeoutSecs, 10) || 48,
         ignore_tls: ignoreTls,
         upside_down: upsideDown,
+        extra_config,
         notification_ids: selectedNotifs,
       };
 
@@ -246,7 +273,53 @@ export const MonitorFormModal: React.FC<Props> = ({
             </div>
           )}
 
-          {['port', 'ping', 'dns'].includes(type) && (
+          {type === 'websocket' && (
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1">
+                WebSocket URL (ws:// or wss://)
+              </label>
+              <input
+                type="text"
+                required
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="wss://echo.websocket.org"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+          )}
+
+          {type === 'docker' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">
+                  Container Name / ID
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={dockerContainer}
+                  onChange={(e) => setDockerContainer(e.target.value)}
+                  placeholder="beacon"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">
+                  Docker Socket Path
+                </label>
+                <input
+                  type="text"
+                  value={dockerSocket}
+                  onChange={(e) => setDockerSocket(e.target.value)}
+                  placeholder="/var/run/docker.sock"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+            </div>
+          )}
+
+          {['port', 'ping', 'dns', 'redis', 'smtp'].includes(type) && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-slate-400 mb-1">
@@ -261,7 +334,7 @@ export const MonitorFormModal: React.FC<Props> = ({
                   className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
-              {type === 'port' && (
+              {['port', 'redis', 'smtp'].includes(type) && (
                 <div>
                   <label className="block text-xs font-medium text-slate-400 mb-1">
                     Port
@@ -271,6 +344,21 @@ export const MonitorFormModal: React.FC<Props> = ({
                     required
                     value={port}
                     onChange={(e) => setPort(e.target.value)}
+                    placeholder={type === 'redis' ? '6379' : type === 'smtp' ? '25' : '80'}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              )}
+              {type === 'redis' && (
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-slate-400 mb-1">
+                    Redis Password (optional)
+                  </label>
+                  <input
+                    type="password"
+                    value={redisPassword}
+                    onChange={(e) => setRedisPassword(e.target.value)}
+                    placeholder="••••••••"
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:border-emerald-500 focus:outline-none"
                   />
                 </div>

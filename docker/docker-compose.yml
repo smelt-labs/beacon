@@ -1,0 +1,23 @@
+services:
+  beacon:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: beacon
+    restart: unless-stopped
+    ports:
+      - "${BEACON_PORT:-3001}:3001"
+    volumes:
+      - beacon_data:/app/data
+    environment:
+      BEACON_HOST: 0.0.0.0
+      BEACON_PORT: 3001
+      BEACON_DATA_DIR: /app/data
+      RUST_LOG: beacon=info,tower_http=info
+      # Optional: set a fixed JWT secret in production
+      # BEACON_JWT_SECRET: change-me-to-a-long-random-string
+    cap_add:
+      - NET_RAW
+
+volumes:
+  beacon_data:

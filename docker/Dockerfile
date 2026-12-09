@@ -1,23 +1,22 @@
-# Stage 1: Build React Frontend
+# Stage 1: Build React Frontend (apps/web)
 FROM node:22-alpine AS frontend-builder
-WORKDIR /app/frontend
+WORKDIR /app/apps/web
 
-COPY frontend/package.json frontend/package-lock.json ./
+COPY apps/web/package.json apps/web/package-lock.json ./
 RUN npm ci
 
-COPY frontend/ ./
+COPY apps/web/ ./
 RUN npm run build
 
-# Stage 2: Build Rust Backend (embeds frontend/dist via rust-embed)
+# Stage 2: Build Rust Workspace (embeds apps/web/dist via rust-embed)
 FROM rust:1-bookworm AS backend-builder
 WORKDIR /app
 
 COPY Cargo.toml ./
-COPY src ./src
-COPY migrations ./migrations
-COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
+COPY crates ./crates
+COPY --from=frontend-builder /app/apps/web/dist ./apps/web/dist
 
-RUN cargo build --release
+RUN cargo build --release -p beacon-server
 
 # Stage 3: Minimal Runtime Image
 FROM debian:bookworm-slim AS runtime

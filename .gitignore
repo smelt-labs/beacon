@@ -9,9 +9,9 @@ Cargo.lock
 /data/
 
 # Node / Frontend
-/frontend/node_modules
-/frontend/dist
-/frontend/.vite
+node_modules/
+/apps/web/dist
+/apps/web/.vite
 
 # Environment & IDE
 .env

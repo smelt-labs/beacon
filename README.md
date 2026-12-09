@@ -29,6 +29,20 @@
   - Prometheus metrics endpoint (`/metrics`)
   - Maintenance windows & Tags support
 
+## Monorepo Structure
+
+```text
+beacon/
+├── apps/
+│   └── web/               # React 19 + Vite + Tailwind v4 frontend
+├── crates/
+│   ├── beacon-core/       # Config, errors, DB models, SQLx pool & migrations
+│   └── beacon-server/     # Axum HTTP/WS server, scheduler, monitors, notifications
+├── docker/                # Multi-stage Dockerfile & docker-compose.yml
+├── Cargo.toml             # Cargo workspace root
+└── package.json           # npm workspace root
+```
+
 ## Quick Start (Docker)
 
 ```bash
@@ -46,20 +60,19 @@ Beacon will be available at `http://localhost:3001` with persistent SQLite stora
 
 ### 1. Build the Frontend
 
-The Rust backend embeds `frontend/dist` at compile time, so build the frontend first:
+The `beacon-server` crate embeds `apps/web/dist` at compile time, so build the frontend first:
 
 ```bash
-cd frontend
 npm install
-npm run build
+npm run build:web
 ```
 
-For frontend hot-reload during development, run `npm run dev` inside `frontend/` (proxies `/api`, `/ws`, and `/metrics` to `http://localhost:3001`).
+For frontend hot-reload during development, run `npm run dev:web` (proxies `/api`, `/ws`, and `/metrics` to `http://localhost:3001`).
 
 ### 2. Run the Backend
 
 ```bash
-cargo run --release
+cargo run --release -p beacon-server
 ```
 
 Beacon listens on `http://0.0.0.0:3001` by default.

@@ -1,8 +1,7 @@
+pub use beacon_core::{config, db, error};
+
 mod api;
-mod config;
-mod db;
 mod engine;
-mod error;
 mod frontend;
 mod monitors;
 mod notifications;

@@ -23,6 +23,22 @@ export const NotificationsModal: React.FC<Props> = ({
   const [slackwebhookURL, setSlackwebhookURL] = useState('');
   const [ntfyTopic, setNtfyTopic] = useState('');
   const [ntfyServer, setNtfyServer] = useState('https://ntfy.sh');
+  const [pushoverUser, setPushoverUser] = useState('');
+  const [pushoverToken, setPushoverToken] = useState('');
+  const [pagerdutyKey, setPagerdutyKey] = useState('');
+  const [opsgenieKey, setOpsgenieKey] = useState('');
+  const [opsgenieRegion, setOpsgenieRegion] = useState('us');
+  const [teamsUrl, setTeamsUrl] = useState('');
+  const [matrixHomeserver, setMatrixHomeserver] = useState('https://matrix.org');
+  const [matrixRoomId, setMatrixRoomId] = useState('');
+  const [matrixToken, setMatrixToken] = useState('');
+  const [smtpHost, setSmtpHost] = useState('');
+  const [smtpPort, setSmtpPort] = useState('587');
+  const [smtpFrom, setSmtpFrom] = useState('');
+  const [smtpTo, setSmtpTo] = useState('');
+  const [smtpUsername, setSmtpUsername] = useState('');
+  const [smtpPassword, setSmtpPassword] = useState('');
+  const [customMessage, setCustomMessage] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
   const [error, setError] = useState('');
 
@@ -35,8 +51,27 @@ export const NotificationsModal: React.FC<Props> = ({
     if (type === 'webhook') config = { webhookURL };
     else if (type === 'discord') config = { discordWebhookUrl };
     else if (type === 'telegram') config = { telegramBotToken, telegramChatID };
-    else if (type === 'slack') config = { slackwebhookURL };
+    else if (type === 'slack' || type === 'mattermost') config = { slackwebhookURL };
     else if (type === 'ntfy') config = { ntfyserverurl: ntfyServer, ntfytopic: ntfyTopic };
+    else if (type === 'pushover') config = { pushoveruserkey: pushoverUser, pushoverapptoken: pushoverToken };
+    else if (type === 'pagerduty') config = { pagerdutyIntegrationKey: pagerdutyKey };
+    else if (type === 'opsgenie') config = { opsgenieApiKey: opsgenieKey, opsgenieRegion };
+    else if (type === 'teams') config = { webhookUrl: teamsUrl };
+    else if (type === 'matrix') config = { homeserverUrl: matrixHomeserver, internalRoomId: matrixRoomId, accessToken: matrixToken };
+    else if (type === 'smtp') {
+      config = {
+        smtpHost,
+        smtpPort: parseInt(smtpPort, 10) || 587,
+        smtpFrom,
+        smtpTo,
+        smtpUsername,
+        smtpPassword,
+      };
+    }
+
+    if (customMessage.trim()) {
+      config.customMessage = customMessage.trim();
+    }
 
     try {
       await apiFetch('/api/notifications', {
@@ -44,12 +79,7 @@ export const NotificationsModal: React.FC<Props> = ({
         body: JSON.stringify({ name, type, config }),
       });
       setName('');
-      setWebhookURL('');
-      setDiscordWebhookUrl('');
-      setTelegramBotToken('');
-      setTelegramChatID('');
-      setSlackwebhookURL('');
-      setNtfyTopic('');
+      setCustomMessage('');
       setStatusMsg('Notification provider added.');
       onRefresh();
     } catch (err: any) {
@@ -146,7 +176,14 @@ export const NotificationsModal: React.FC<Props> = ({
                 <option value="discord">Discord</option>
                 <option value="telegram">Telegram</option>
                 <option value="slack">Slack</option>
+                <option value="mattermost">Mattermost</option>
+                <option value="teams">Microsoft Teams</option>
+                <option value="smtp">Email (SMTP)</option>
                 <option value="ntfy">ntfy</option>
+                <option value="pushover">Pushover</option>
+                <option value="pagerduty">PagerDuty</option>
+                <option value="opsgenie">Opsgenie</option>
+                <option value="matrix">Matrix</option>
               </select>
             </div>
             <div>
@@ -215,14 +252,27 @@ export const NotificationsModal: React.FC<Props> = ({
             </div>
           )}
 
-          {type === 'slack' && (
+          {(type === 'slack' || type === 'mattermost') && (
             <div>
-              <label className="block text-xs text-slate-400 mb-1">Slack Webhook URL</label>
+              <label className="block text-xs text-slate-400 mb-1">Webhook URL</label>
               <input
                 type="url"
                 required
                 value={slackwebhookURL}
                 onChange={(e) => setSlackwebhookURL(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+          )}
+
+          {type === 'teams' && (
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Microsoft Teams Webhook URL</label>
+              <input
+                type="url"
+                required
+                value={teamsUrl}
+                onChange={(e) => setTeamsUrl(e.target.value)}
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
               />
             </div>
@@ -252,6 +302,183 @@ export const NotificationsModal: React.FC<Props> = ({
               </div>
             </div>
           )}
+
+          {type === 'pushover' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">User Key</label>
+                <input
+                  type="text"
+                  required
+                  value={pushoverUser}
+                  onChange={(e) => setPushoverUser(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">App Token</label>
+                <input
+                  type="text"
+                  required
+                  value={pushoverToken}
+                  onChange={(e) => setPushoverToken(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+          )}
+
+          {type === 'pagerduty' && (
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Integration Key (Events v2)</label>
+              <input
+                type="text"
+                required
+                value={pagerdutyKey}
+                onChange={(e) => setPagerdutyKey(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              />
+            </div>
+          )}
+
+          {type === 'opsgenie' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="sm:col-span-2">
+                <label className="block text-xs text-slate-400 mb-1">API Key</label>
+                <input
+                  type="text"
+                  required
+                  value={opsgenieKey}
+                  onChange={(e) => setOpsgenieKey(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Region</label>
+                <select
+                  value={opsgenieRegion}
+                  onChange={(e) => setOpsgenieRegion(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                >
+                  <option value="us">US</option>
+                  <option value="eu">EU</option>
+                </select>
+              </div>
+            </div>
+          )}
+
+          {type === 'matrix' && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Homeserver URL</label>
+                <input
+                  type="url"
+                  required
+                  value={matrixHomeserver}
+                  onChange={(e) => setMatrixHomeserver(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Room ID</label>
+                <input
+                  type="text"
+                  required
+                  value={matrixRoomId}
+                  onChange={(e) => setMatrixRoomId(e.target.value)}
+                  placeholder="!room:matrix.org"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Access Token</label>
+                <input
+                  type="password"
+                  required
+                  value={matrixToken}
+                  onChange={(e) => setMatrixToken(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+          )}
+
+          {type === 'smtp' && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">SMTP Host</label>
+                <input
+                  type="text"
+                  required
+                  value={smtpHost}
+                  onChange={(e) => setSmtpHost(e.target.value)}
+                  placeholder="smtp.gmail.com"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Port</label>
+                <input
+                  type="number"
+                  required
+                  value={smtpPort}
+                  onChange={(e) => setSmtpPort(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">From Email</label>
+                <input
+                  type="email"
+                  required
+                  value={smtpFrom}
+                  onChange={(e) => setSmtpFrom(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">To Email</label>
+                <input
+                  type="email"
+                  required
+                  value={smtpTo}
+                  onChange={(e) => setSmtpTo(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Username</label>
+                <input
+                  type="text"
+                  value={smtpUsername}
+                  onChange={(e) => setSmtpUsername(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Password</label>
+                <input
+                  type="password"
+                  value={smtpPassword}
+                  onChange={(e) => setSmtpPassword(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">
+              Custom Message Template (optional — supports {'{{name}}'}, {'{{status}}'}, {'{{msg}}'}, {'{{ping}}'}, {'{{url}}'})
+            </label>
+            <input
+              type="text"
+              value={customMessage}
+              onChange={(e) => setCustomMessage(e.target.value)}
+              placeholder="[{{status}}] {{name}} ({{ping}}): {{msg}}"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+            />
+          </div>
 
           <div className="flex justify-end">
             <button

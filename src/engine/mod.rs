@@ -271,13 +271,54 @@ pub async fn record_heartbeat(
         id,
         monitor_id: monitor.id,
         status: status as i64,
-        time: now,
+        time: now.clone(),
         msg: msg.to_string(),
         ping: ping_ms,
         important: important_int,
         duration: 0,
         retries,
     };
+
+    // Update hourly and daily aggregated stats
+    let hour_ts = chrono::Utc::now().format("%Y-%m-%d %H:00:00").to_string();
+    let day_ts = chrono::Utc::now().format("%Y-%m-%d 00:00:00").to_string();
+    let is_up = if status == MonitorStatus::Up { 1 } else { 0 };
+    let is_down = if status == MonitorStatus::Down { 1 } else { 0 };
+    let ping_val = ping_ms.unwrap_or(0);
+    let ping_cnt = if ping_ms.is_some() { 1 } else { 0 };
+
+    for (table, ts) in [("stat_hourly", &hour_ts), ("stat_daily", &day_ts)] {
+        let sql = format!(
+            "INSERT INTO {table} (monitor_id, timestamp, up, down, ping_sum, ping_count, ping_min, ping_max)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(monitor_id, timestamp) DO UPDATE SET
+                up = up + excluded.up,
+                down = down + excluded.down,
+                ping_sum = ping_sum + excluded.ping_sum,
+                ping_count = ping_count + excluded.ping_count,
+                ping_min = CASE
+                    WHEN excluded.ping_min IS NULL THEN ping_min
+                    WHEN ping_min IS NULL THEN excluded.ping_min
+                    ELSE MIN(ping_min, excluded.ping_min)
+                END,
+                ping_max = CASE
+                    WHEN excluded.ping_max IS NULL THEN ping_max
+                    WHEN ping_max IS NULL THEN excluded.ping_max
+                    ELSE MAX(ping_max, excluded.ping_max)
+                END"
+        );
+        let _ = sqlx::query(&sql)
+            .bind(monitor.id)
+            .bind(ts)
+            .bind(is_up)
+            .bind(is_down)
+            .bind(ping_val)
+            .bind(ping_cnt)
+            .bind(ping_ms)
+            .bind(ping_ms)
+            .execute(db)
+            .await;
+    }
 
     let _ = tx.send(WsEvent::Heartbeat(hb.clone()));
     Ok(hb)

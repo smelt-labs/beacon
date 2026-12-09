@@ -22,16 +22,23 @@ export const SettingsPage: React.FC = () => {
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
+  const [twofaEnabled, setTwofaEnabled] = useState(false);
+  const [totpSecret, setTotpSecret] = useState('');
+  const [totpUri, setTotpUri] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+
   const load = async () => {
     try {
-      const [mRes, pRes, kRes] = await Promise.all([
+      const [mRes, pRes, kRes, meRes] = await Promise.all([
         apiFetch<{ monitors: MonitorView[] }>('/api/monitors'),
         apiFetch<{ statusPages: StatusPageConfig[] }>('/api/status-pages'),
         apiFetch<{ apiKeys: ApiKeyItem[] }>('/api/api-keys'),
+        apiFetch<{ user: { twofa_status: number } }>('/api/auth/me'),
       ]);
       setMonitors(mRes.monitors);
       setPages(pRes.statusPages);
       setApiKeys(kRes.apiKeys);
+      setTwofaEnabled(Boolean(meRes.user?.twofa_status));
     } catch (e: any) {
       setErr(e.message);
     }
@@ -387,6 +394,102 @@ export const SettingsPage: React.FC = () => {
               </div>
             ))}
           </div>
+        </section>
+
+        {/* 2FA */}
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-base font-semibold text-white">
+              <KeyRound className="h-5 w-5 text-emerald-400" />
+              Two-Factor Authentication (2FA)
+            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                twofaEnabled
+                  ? 'bg-emerald-500/20 text-emerald-400'
+                  : 'bg-slate-800 text-slate-400'
+              }`}
+            >
+              {twofaEnabled ? 'Enabled' : 'Disabled'}
+            </span>
+          </div>
+
+          {twofaEnabled ? (
+            <button
+              onClick={async () => {
+                await apiFetch('/api/auth/2fa/disable', { method: 'POST' });
+                setTwofaEnabled(false);
+                setTotpSecret('');
+                setTotpUri('');
+                setMsg('2FA disabled');
+              }}
+              className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
+            >
+              Disable 2FA
+            </button>
+          ) : (
+            <div className="space-y-3">
+              {!totpSecret ? (
+                <button
+                  onClick={async () => {
+                    const res = await apiFetch<{ secret: string; otpauthUrl: string }>(
+                      '/api/auth/2fa/setup',
+                      { method: 'POST' }
+                    );
+                    setTotpSecret(res.secret);
+                    setTotpUri(res.otpauthUrl);
+                  }}
+                  className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700"
+                >
+                  Setup 2FA
+                </button>
+              ) : (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setErr('');
+                    try {
+                      await apiFetch('/api/auth/2fa/enable', {
+                        method: 'POST',
+                        body: JSON.stringify({ code: totpCode }),
+                      });
+                      setTwofaEnabled(true);
+                      setTotpSecret('');
+                      setTotpUri('');
+                      setTotpCode('');
+                      setMsg('2FA enabled successfully!');
+                    } catch (e: any) {
+                      setErr(e.message);
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <div className="rounded-lg bg-slate-950 border border-slate-800 p-3 text-xs space-y-1">
+                    <div className="text-slate-400">Secret Key (add to Authenticator app):</div>
+                    <code className="block text-emerald-300 font-mono break-all">{totpSecret}</code>
+                    <div className="text-slate-500 truncate">URI: {totpUri}</div>
+                  </div>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      required
+                      maxLength={6}
+                      value={totpCode}
+                      onChange={(e) => setTotpCode(e.target.value)}
+                      placeholder="6-digit code"
+                      className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                    />
+                    <button
+                      type="submit"
+                      className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                    >
+                      Verify & Enable
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Database */}

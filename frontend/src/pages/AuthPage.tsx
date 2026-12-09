@@ -11,6 +11,8 @@ export const AuthPage: React.FC<Props> = ({ needSetup, onAuthenticated }) => {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [requires2fa, setRequires2fa] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -26,12 +28,23 @@ export const AuthPage: React.FC<Props> = ({ needSetup, onAuthenticated }) => {
     setLoading(true);
     try {
       const endpoint = needSetup ? '/api/auth/setup' : '/api/auth/login';
-      const data = await apiFetch<{ token: string }>(endpoint, {
+      const data = await apiFetch<{ token?: string; requires2fa?: boolean }>(endpoint, {
         method: 'POST',
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({
+          username,
+          password,
+          totp_code: requires2fa ? totpCode : undefined,
+        }),
       });
-      setToken(data.token);
-      onAuthenticated();
+      if (data.requires2fa) {
+        setRequires2fa(true);
+        setLoading(false);
+        return;
+      }
+      if (data.token) {
+        setToken(data.token);
+        onAuthenticated();
+      }
     } catch (err: any) {
       setError(err.message || 'Authentication failed');
     } finally {
@@ -48,7 +61,11 @@ export const AuthPage: React.FC<Props> = ({ needSetup, onAuthenticated }) => {
           </div>
           <h1 className="text-2xl font-bold text-white">Beacon</h1>
           <p className="text-sm text-slate-400 mt-1">
-            {needSetup ? 'Create your admin account' : 'Sign in to your dashboard'}
+            {needSetup
+              ? 'Create your admin account'
+              : requires2fa
+              ? 'Enter your 6-digit 2FA code'
+              : 'Sign in to your dashboard'}
           </p>
         </div>
 
@@ -59,46 +76,66 @@ export const AuthPage: React.FC<Props> = ({ needSetup, onAuthenticated }) => {
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1">
-              Username
-            </label>
-            <input
-              type="text"
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
-              placeholder="admin"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
-              placeholder="••••••••"
-            />
-          </div>
-          {needSetup && (
+          {!requires2fa ? (
+            <>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">
+                  Username
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  placeholder="admin"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-400 mb-1">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                  placeholder="••••••••"
+                />
+              </div>
+              {needSetup && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">
+                    Confirm Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
+                    placeholder="••••••••"
+                  />
+                </div>
+              )}
+            </>
+          ) : (
             <div>
               <label className="block text-xs font-medium text-slate-400 mb-1">
-                Confirm Password
+                Authenticator Code
               </label>
               <input
-                type="password"
+                type="text"
                 required
-                minLength={6}
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-emerald-500 focus:outline-none"
-                placeholder="••••••••"
+                autoFocus
+                maxLength={6}
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3.5 py-2.5 text-center tracking-widest text-lg text-white focus:border-emerald-500 focus:outline-none"
+                placeholder="000000"
               />
             </div>
           )}
@@ -112,6 +149,8 @@ export const AuthPage: React.FC<Props> = ({ needSetup, onAuthenticated }) => {
               ? 'Please wait...'
               : needSetup
               ? 'Create Admin Account'
+              : requires2fa
+              ? 'Verify 2FA'
               : 'Sign In'}
           </button>
         </form>

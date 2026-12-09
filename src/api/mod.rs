@@ -5,6 +5,7 @@ pub mod maintenance;
 pub mod metrics;
 pub mod monitors;
 pub mod notifications;
+pub mod proxies;
 pub mod push;
 pub mod settings;
 pub mod status_pages;
@@ -26,6 +27,9 @@ pub fn router() -> Router<AppState> {
         .route("/api/auth/login", post(auth::login))
         .route("/api/auth/me", get(auth::me))
         .route("/api/auth/change-password", post(auth::change_password))
+        .route("/api/auth/2fa/setup", post(auth::setup_2fa))
+        .route("/api/auth/2fa/enable", post(auth::enable_2fa))
+        .route("/api/auth/2fa/disable", post(auth::disable_2fa))
         // Monitors
         .route("/api/monitors", get(monitors::list_monitors).post(monitors::create_monitor))
         .route(
@@ -37,6 +41,7 @@ pub fn router() -> Router<AppState> {
         .route("/api/monitors/{id}/pause", post(monitors::pause_monitor))
         .route("/api/monitors/{id}/resume", post(monitors::resume_monitor))
         .route("/api/monitors/{id}/heartbeats", get(monitors::get_heartbeats))
+        .route("/api/monitors/{id}/stats", get(monitors::get_monitor_stats))
         // Notifications
         .route(
             "/api/notifications",
@@ -44,6 +49,9 @@ pub fn router() -> Router<AppState> {
         )
         .route("/api/notifications/{id}", delete(notifications::delete_notification))
         .route("/api/notifications/{id}/test", post(notifications::test_notification))
+        // Proxies
+        .route("/api/proxies", get(proxies::list_proxies).post(proxies::create_proxy))
+        .route("/api/proxies/{id}", delete(proxies::delete_proxy))
         // Tags
         .route("/api/tags", get(tags::list_tags).post(tags::create_tag))
         .route("/api/tags/{id}", delete(tags::delete_tag))

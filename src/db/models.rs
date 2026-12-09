@@ -192,3 +192,30 @@ pub struct ApiKey {
     pub expires_at: Option<String>,
     pub created_at: String,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct Proxy {
+    pub id: i64,
+    pub user_id: i64,
+    pub protocol: String,
+    pub host: String,
+    pub port: i64,
+    pub auth: i64,
+    pub username: Option<String>,
+    #[serde(skip_serializing)]
+    pub password: Option<String>,
+    pub active: i64,
+    pub is_default: i64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct StatPoint {
+    pub timestamp: String,
+    pub up: i64,
+    pub down: i64,
+    pub ping_sum: i64,
+    pub ping_count: i64,
+    pub ping_min: Option<i64>,
+    pub ping_max: Option<i64>,
+}

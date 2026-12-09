@@ -449,6 +449,41 @@ pub async fn get_heartbeats(
     Ok(Json(json!({ "ok": true, "heartbeats": beats })))
 }
 
+pub async fn get_monitor_stats(
+    auth: AuthUser,
+    Path(id): Path<i64>,
+    State(state): State<AppState>,
+) -> AppResult<Json<serde_json::Value>> {
+    let exists: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM monitors WHERE id = ? AND user_id = ?")
+        .bind(id)
+        .bind(auth.id)
+        .fetch_one(&state.db)
+        .await?;
+    if exists == 0 {
+        return Err(AppError::NotFound("Monitor not found".to_string()));
+    }
+
+    let mut hourly: Vec<crate::db::models::StatPoint> = sqlx::query_as(
+        "SELECT timestamp, up, down, ping_sum, ping_count, ping_min, ping_max
+         FROM stat_hourly WHERE monitor_id = ? ORDER BY timestamp DESC LIMIT 24",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    hourly.reverse();
+
+    let mut daily: Vec<crate::db::models::StatPoint> = sqlx::query_as(
+        "SELECT timestamp, up, down, ping_sum, ping_count, ping_min, ping_max
+         FROM stat_daily WHERE monitor_id = ? ORDER BY timestamp DESC LIMIT 30",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    daily.reverse();
+
+    Ok(Json(json!({ "ok": true, "hourly": hourly, "daily": daily })))
+}
+
 pub async fn build_monitor_view(state: &AppState, monitor: Monitor) -> AppResult<MonitorView> {
     let mut heartbeats: Vec<Heartbeat> = sqlx::query_as(
         "SELECT * FROM heartbeats WHERE monitor_id = ? ORDER BY id DESC LIMIT 50",

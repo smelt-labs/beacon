@@ -91,12 +91,18 @@ impl FromRequestParts<AppState> for AuthUser {
 pub struct AuthRequest {
     pub username: String,
     pub password: String,
+    pub totp_code: Option<String>,
 }
 
 #[derive(Deserialize)]
 pub struct ChangePasswordRequest {
     pub current_password: String,
     pub new_password: String,
+}
+
+#[derive(Deserialize)]
+pub struct TotpVerifyRequest {
+    pub code: String,
 }
 
 pub async fn auth_status(State(state): State<AppState>) -> AppResult<Json<serde_json::Value>> {
@@ -146,7 +152,7 @@ pub async fn setup(
     Ok(Json(json!({
         "ok": true,
         "token": token,
-        "user": { "id": user_id, "username": req.username.trim() }
+        "user": { "id": user_id, "username": req.username.trim(), "twofa_status": 0 }
     })))
 }
 
@@ -164,19 +170,139 @@ pub async fn login(
         return Err(AppError::Unauthorized("Invalid credentials".to_string()));
     }
 
+    if user.twofa_status != 0 {
+        let Some(code) = req.totp_code.as_deref() else {
+            return Ok(Json(json!({
+                "ok": true,
+                "requires2fa": true
+            })));
+        };
+        let secret_b32 = user
+            .twofa_secret
+            .as_deref()
+            .ok_or_else(|| AppError::Internal(anyhow::anyhow!("Missing 2FA secret")))?;
+        if !verify_totp(&user.username, secret_b32, code)? {
+            return Err(AppError::Unauthorized("Invalid 2FA code".to_string()));
+        }
+    }
+
     let token = create_jwt(user.id, &user.username, &state.config.jwt_secret)?;
     Ok(Json(json!({
         "ok": true,
         "token": token,
-        "user": { "id": user.id, "username": user.username, "timezone": user.timezone }
+        "user": {
+            "id": user.id,
+            "username": user.username,
+            "timezone": user.timezone,
+            "twofa_status": user.twofa_status
+        }
     })))
 }
 
-pub async fn me(auth: AuthUser) -> AppResult<Json<serde_json::Value>> {
+pub async fn me(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> AppResult<Json<serde_json::Value>> {
+    let twofa_status: i64 = sqlx::query_scalar("SELECT twofa_status FROM users WHERE id = ?")
+        .bind(auth.id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap_or(0);
+
     Ok(Json(json!({
         "ok": true,
-        "user": { "id": auth.id, "username": auth.username }
+        "user": { "id": auth.id, "username": auth.username, "twofa_status": twofa_status }
     })))
+}
+
+pub async fn setup_2fa(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> AppResult<Json<serde_json::Value>> {
+    use totp_rs::{Algorithm, Secret, TOTP};
+
+    let secret = Secret::generate_secret();
+    let secret_b32 = secret.to_encoded().to_string();
+    let totp = TOTP::new(
+        Algorithm::SHA1,
+        6,
+        1,
+        30,
+        secret.to_bytes().map_err(|e| AppError::Internal(anyhow::anyhow!("{:?}", e)))?,
+        Some("Beacon".to_string()),
+        auth.username.clone(),
+    )
+    .map_err(|e| AppError::Internal(anyhow::anyhow!("{:?}", e)))?;
+
+    let uri = totp.get_url();
+
+    sqlx::query("UPDATE users SET twofa_secret = ? WHERE id = ?")
+        .bind(&secret_b32)
+        .bind(auth.id)
+        .execute(&state.db)
+        .await?;
+
+    Ok(Json(json!({
+        "ok": true,
+        "secret": secret_b32,
+        "otpauthUrl": uri
+    })))
+}
+
+pub async fn enable_2fa(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Json(req): Json<TotpVerifyRequest>,
+) -> AppResult<Json<serde_json::Value>> {
+    let secret_b32: Option<String> = sqlx::query_scalar("SELECT twofa_secret FROM users WHERE id = ?")
+        .bind(auth.id)
+        .fetch_one(&state.db)
+        .await?;
+
+    let secret_b32 = secret_b32.ok_or_else(|| AppError::BadRequest("Run 2FA setup first".to_string()))?;
+    if !verify_totp(&auth.username, &secret_b32, &req.code)? {
+        return Err(AppError::BadRequest("Invalid 2FA verification code".to_string()));
+    }
+
+    sqlx::query("UPDATE users SET twofa_status = 1 WHERE id = ?")
+        .bind(auth.id)
+        .execute(&state.db)
+        .await?;
+
+    Ok(Json(json!({ "ok": true })))
+}
+
+pub async fn disable_2fa(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> AppResult<Json<serde_json::Value>> {
+    sqlx::query("UPDATE users SET twofa_status = 0, twofa_secret = NULL WHERE id = ?")
+        .bind(auth.id)
+        .execute(&state.db)
+        .await?;
+
+    Ok(Json(json!({ "ok": true })))
+}
+
+fn verify_totp(username: &str, secret_b32: &str, code: &str) -> AppResult<bool> {
+    use totp_rs::{Algorithm, Secret, TOTP};
+
+    let secret = Secret::Encoded(secret_b32.to_string());
+    let bytes = secret
+        .to_bytes()
+        .map_err(|e| AppError::Internal(anyhow::anyhow!("Invalid TOTP secret: {:?}", e)))?;
+    let totp = TOTP::new(
+        Algorithm::SHA1,
+        6,
+        1,
+        30,
+        bytes,
+        Some("Beacon".to_string()),
+        username.to_string(),
+    )
+    .map_err(|e| AppError::Internal(anyhow::anyhow!("TOTP init error: {:?}", e)))?;
+
+    Ok(totp.check_current(code.trim()).unwrap_or(false))
 }
 
 pub async fn change_password(

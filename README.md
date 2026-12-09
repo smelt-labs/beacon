@@ -1,35 +1,28 @@
+<div align="center" width="100%">
+    <img src="./apps/web/public/icon.svg" width="128" alt="Beacon Logo" />
+</div>
+
 # Beacon
 
-**Beacon** is a fast, self-hosted, single-binary uptime monitoring tool inspired by [Uptime Kuma](https://github.com/louislam/uptime-kuma), rewritten from scratch with **Rust**, **Axum**, **SQLite (SQLx)**, and **React + Tailwind CSS**.
+Beacon is an easy-to-use, high-performance self-hosted monitoring tool inspired by [Uptime Kuma](https://github.com/louislam/uptime-kuma), rewritten from scratch in **Rust (Axum)**, **SQLite (SQLx)**, and **React**.
 
-## Tech Stack
+<a target="_blank" href="https://github.com/smelt-labs/beacon"><img src="https://img.shields.io/github/stars/smelt-labs/beacon?style=flat" alt="GitHub Stars" /></a> <a target="_blank" href="https://github.com/smelt-labs/beacon"><img src="https://img.shields.io/github/last-commit/smelt-labs/beacon" alt="Last Commit" /></a> <a target="_blank" href="https://github.com/smelt-labs/beacon"><img src="https://img.shields.io/badge/rust-axum-orange?logo=rust" alt="Rust + Axum" /></a> <a target="_blank" href="https://github.com/smelt-labs/beacon"><img src="https://img.shields.io/badge/frontend-react%2019-61dafb?logo=react" alt="React 19" /></a> <a target="_blank" href="https://github.com/smelt-labs/beacon"><img src="https://img.shields.io/badge/license-MIT-green" alt="License MIT" /></a>
 
-- **Backend**: Rust (`axum` 0.8, `tokio`, `sqlx` SQLite with WAL mode, `reqwest`, `argon2`, `jsonwebtoken`)
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4 (embedded directly into the Rust binary via `rust-embed`)
-- **Realtime**: Native WebSocket (`/ws`) broadcasting live heartbeat and monitor state events
-- **Deployment**: Single binary or Docker (`docker/Dockerfile` & `docker/docker-compose.yml`)
+## ⭐ Features
 
-## Features (Phase 1)
+- Monitoring uptime for **HTTP(s)** / **TCP Port** / **HTTP(s) Keyword** / **HTTP(s) JSON Query** / **WebSocket** / **Ping** / **DNS Record** / **Redis** / **SMTP** / **Docker Containers** / **Push**
+- Fancy, Reactive, Fast UI/UX with real-time **WebSocket** heartbeat updates
+- Notifications via **Webhook**, **Discord**, **Telegram**, **Slack**, **Mattermost**, **Microsoft Teams**, **Email (SMTP)**, **Gotify**, **ntfy**, **Pushover**, **PagerDuty**, **Opsgenie**, and **Matrix** (with custom message templates)
+- Configurable check intervals (down to 5 seconds) & retry logic
+- Multiple **Public Status Pages** (`/status/:slug`) with monitor groups & pinned incidents
+- **SVG Status Badges** (`/api/badge/:id/status`, `/uptime`, `/ping`)
+- **Prometheus Metrics** (`/metrics`)
+- **TLS Certificate Info** & expiry tracking
+- **Proxy Support** (HTTP / HTTPS / SOCKS5)
+- **2FA (TOTP)** & **API Keys** (`bk_...`) support
+- Single-binary deployment with embedded frontend (`rust-embed`) & zero-config SQLite (WAL mode)
 
-- **Monitor Types**:
-  - `http` — HTTP(S) with custom method, headers, body, Basic Auth, accepted status codes, redirect limits, and TLS skip
-  - `keyword` — HTTP(S) substring & inverted keyword matching
-  - `json-query` — HTTP(S) JSON path assertion
-  - `port` — TCP port connectivity & latency check
-  - `ping` — ICMP Ping check
-  - `dns` — DNS record lookup (`A`, `AAAA`, `CNAME`, `MX`, `TXT`, `NS`) via DoH / system resolver
-  - `push` — Passive inbound heartbeat (`GET` / `POST /api/push/:token`)
-  - Upside-down mode, configurable intervals, retries (`max_retries`), and resend intervals
-- **Notification Providers**:
-  - Webhook (JSON), Discord, Telegram, Slack, Gotify, ntfy
-- **Dashboard & Public Status Pages**:
-  - First-run Admin Setup & JWT authentication
-  - Live WebSocket heartbeat bars, 24h & 30d uptime percentages, and average latency
-  - Public Status Pages (`/status/:slug`) with monitor groups and pinned incidents
-  - Prometheus metrics endpoint (`/metrics`)
-  - Maintenance windows & Tags support
-
-## Monorepo Structure
+## 🏗️ Monorepo Structure
 
 ```text
 beacon/
@@ -43,41 +36,59 @@ beacon/
 └── package.json           # npm workspace root
 ```
 
-## Quick Start (Docker)
+## 🔧 How to Install
+
+### 🐳 Docker Compose
 
 ```bash
+git clone https://github.com/smelt-labs/beacon.git
+cd beacon
 docker compose -f docker/docker-compose.yml up -d --build
 ```
 
-Beacon will be available at `http://localhost:3001` with persistent SQLite storage in the `beacon_data` Docker volume (`/app/data`).
+Beacon is now running on all network interfaces (e.g. `http://localhost:3001` or `http://your-ip:3001`).
 
-## Local Development
+> [!WARNING]
+> File Systems like **NFS** (Network File System) are **NOT** supported for SQLite storage. Please map `/app/data` to a local directory or Docker volume.
 
-### Prerequisites
-
-- **Rust** (stable toolchain)
-- **Node.js** 22+ & `npm`
-
-### 1. Build the Frontend
-
-The `beacon-server` crate embeds `apps/web/dist` at compile time, so build the frontend first:
+### 🐳 Docker Command
 
 ```bash
-npm install
-npm run build:web
+docker build -f docker/Dockerfile -t beacon .
+docker run -d --restart=unless-stopped -p 3001:3001 -v beacon_data:/app/data --cap-add=NET_RAW --name beacon beacon
 ```
 
-For frontend hot-reload during development, run `npm run dev:web` (proxies `/api`, `/ws`, and `/metrics` to `http://localhost:3001`).
-
-### 2. Run the Backend
+If you want to limit exposure to localhost only:
 
 ```bash
+docker run -d --restart=unless-stopped -p 127.0.0.1:3001:3001 -v beacon_data:/app/data --cap-add=NET_RAW --name beacon beacon
+```
+
+### 💪🏻 Non-Docker (From Source)
+
+Requirements:
+
+- **Rust** (stable toolchain)
+- **Node.js** >= 22 & **npm**
+- **Git**
+
+```bash
+git clone https://github.com/smelt-labs/beacon.git
+cd beacon
+
+# 1. Install & build the embedded React frontend
+npm install
+npm run build:web
+
+# 2. Build & run the Rust server
 cargo run --release -p beacon-server
 ```
 
-Beacon listens on `http://0.0.0.0:3001` by default.
+Beacon is now running on `http://0.0.0.0:3001`.
 
-## Configuration
+For frontend hot-reload during development, run `npm run dev:web` (proxies `/api`, `/ws`, and `/metrics` to `http://localhost:3001`).
+
+## ⚙️ Configuration
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -88,19 +99,7 @@ Beacon listens on `http://0.0.0.0:3001` by default.
 | `BEACON_JWT_SECRET` | Auto-generated in `<data_dir>/.jwt_secret` | JWT signing secret |
 | `RUST_LOG` | `beacon=info,tower_http=info` | Tracing log filter |
 
-## Key Endpoints
-
-- `GET /` — Embedded React Dashboard & Public Status Pages (`/status/:slug`)
-- `GET /ws` — Real-time WebSocket stream
-- `GET /metrics` — Prometheus metrics (`monitor_status`, `monitor_response_time`, `monitor_uptime_ratio`)
-- `GET | POST /api/push/:token` — Passive push monitor heartbeat (`?status=up|down&msg=OK&ping=12`)
-- `GET /api/info` — Instance & version metadata
-- `POST /api/auth/setup` & `POST /api/auth/login` — Initial setup & authentication
-- `GET | POST /api/monitors` — Manage monitors
-- `GET | POST /api/notifications` — Manage notification providers
-- `GET | POST /api/status-pages` — Manage public status pages & incidents
-
-## Branching Workflow
+## 🌿 Branching Workflow
 
 This repository uses a 3-stage branch workflow:
 
@@ -108,8 +107,24 @@ This repository uses a 3-stage branch workflow:
 - `staging` — Pre-release testing & QA
 - `production` — Stable production releases
 
-## Full-Parity Roadmap
+## 💡 Motivation
 
-- **Phase 2**: Additional monitor types (Docker container, gRPC, MQTT, PostgreSQL, MySQL, Redis, MongoDB, Steam/GameDig), TLS certificate & domain expiry alerts
-- **Phase 3**: Additional notification providers (SMTP/Email, Pushover, PagerDuty, Opsgenie, Matrix, Microsoft Teams) & custom alert templates
-- **Phase 4**: 2FA (TOTP), API Keys UI, SVG status badges (`/api/badge/:id/*`), proxy support, and minutely/hourly/daily aggregated statistics
+- Inspired by [Uptime Kuma](https://github.com/louislam/uptime-kuma), reimagined with a **Rust + Axum** backend for low memory footprint, high concurrency, and memory safety.
+- Combine **SQLite (SQLx)** and **`rust-embed`** into a single self-contained binary with zero runtime dependencies.
+- Modern **React 19 + TypeScript + Tailwind CSS v4** frontend with native **WebSocket** real-time updates.
+
+If you love this project, please consider giving it a ⭐.
+
+## 🗣️ Discussion / Ask for Help
+
+- [GitHub Issues](https://github.com/smelt-labs/beacon/issues)
+
+## 🤝 Contributions
+
+### Create Pull Requests
+
+Pull requests are always welcome! Please target the **`development`** branch for new features and bug fixes.
+
+### Bug Reports / Feature Requests
+
+If you want to report a bug or request a new feature, feel free to open a [new issue](https://github.com/smelt-labs/beacon/issues).
